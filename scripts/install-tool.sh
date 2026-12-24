@@ -17,6 +17,12 @@ case "$1" in
   zizmor)
     url="$base/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz"
     sha="3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43" ;;
+  cosign)
+    url="$base/sigstore/cosign/releases/download/v3.1.7/cosign-linux-amd64"
+    sha="51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe" ;;
+  crane)
+    url="$base/google/go-containerregistry/releases/download/v0.22.1/go-containerregistry_Linux_x86_64.tar.gz"
+    sha="0ab7a1d6932a213aed964ce97666c3077fe691c8606413674a8b3e0b9ec4cda0" ;;
   *) echo "Unknown tool: $1"; exit 2 ;;
 esac
 
