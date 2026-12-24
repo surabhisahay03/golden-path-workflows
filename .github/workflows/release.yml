@@ -1,0 +1,111 @@
+# Reusable release. Scans, copies, signs and publishes a candidate image. It runs
+# no application code and takes no image name, tag or digest from the caller.
+name: Release (reusable)
+
+on:
+  workflow_call:
+    secrets:
+      azure-tenant-id:
+        description: Entra tenant ID. Not confidential, but masked in logs.
+        required: true
+
+permissions: {}
+
+# One release at a time for each application.
+concurrency:
+  group: release-${{ github.repository_id }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      # cosign uses the Azure CLI session and no other credential source.
+      AZURE_AUTH_METHOD: cli
+    steps:
+      - name: Check out the platform
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: platform
+          persist-credentials: false
+      - name: Check the allow-list
+        id: authorize
+        run: platform/scripts/authorize-release.sh
+      - name: Install the tools
+        run: |
+          for tool in trivy crane cosign; do platform/scripts/install-tool.sh "$tool"; done
+      - name: Sign in to Azure as the release identity
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ steps.authorize.outputs.release-client-id }}
+          tenant-id: ${{ secrets.azure-tenant-id }}
+          allow-no-subscriptions: true
+      - name: Sign in to the registry
+        env:
+          REGISTRY: ${{ steps.authorize.outputs.registry }}
+        run: platform/scripts/acr-login.sh "$REGISTRY"
+
+      # The tag is read once. Every later step uses this digest, so a candidate
+      # that is replaced during the release has no effect.
+      - name: Resolve the candidate to a digest
+        id: image
+        env:
+          CANDIDATE: ${{ steps.authorize.outputs.candidate }}
+          RELEASE: ${{ steps.authorize.outputs.release }}
+        run: |
+          digest="$(crane digest "$CANDIDATE:$GITHUB_SHA")"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::No valid digest."; exit 1; }
+          {
+            echo "candidate=$CANDIDATE@$digest"
+            echo "release=$RELEASE@$digest"
+          } >> "$GITHUB_OUTPUT"
+          echo "Digest: $digest"
+      - name: Scan the candidate
+        env:
+          IMAGE: ${{ steps.image.outputs.candidate }}
+        run: platform/scripts/scan.sh image "$IMAGE"
+      - name: Copy the image to releases by digest, without a tag
+        env:
+          FROM: ${{ steps.image.outputs.candidate }}
+          TO: ${{ steps.image.outputs.release }}
+        run: crane copy "$FROM" "$TO"
+      - name: Create the SBOM and provenance
+        env:
+          IMAGE: ${{ steps.image.outputs.release }}
+          WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
+          WORKFLOW_REF: ${{ job.workflow_ref }}
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: |
+          trivy image --config platform/trivy/trivy.yaml --format cyclonedx --output sbom.json "$IMAGE"
+          platform/scripts/create-provenance.sh provenance.json
+      - name: Sign the digest and attach the attestations
+        env:
+          IMAGE: ${{ steps.image.outputs.release }}
+          KEY: ${{ steps.authorize.outputs.signing-key }}
+        run: platform/scripts/sign-and-attest.sh "$IMAGE" "$KEY" sbom.json provenance.json
+      - name: Verify the signature and attestations
+        env:
+          IMAGE: ${{ steps.image.outputs.release }}
+          BUILDER: ${{ github.server_url }}/${{ job.workflow_ref }}
+        run: platform/scripts/verify-release.sh "$IMAGE" "$BUILDER" "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+
+      # Always last. Deployment follows this tag, so it must never point to an
+      # image that is not verified. Repeating an old run must not move it back.
+      - name: Publish the tag
+        env:
+          IMAGE: ${{ steps.image.outputs.release }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          newest="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          if [[ "$newest" != "$GITHUB_SHA" ]]; then
+            echo "::warning::A newer commit is on main. The image is signed, but the tag is not moved."
+            exit 0
+          fi
+          crane tag "$IMAGE" main
+          echo "Published: $IMAGE" | tee -a "$GITHUB_STEP_SUMMARY"

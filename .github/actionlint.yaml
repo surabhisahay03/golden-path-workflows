@@ -1,6 +1,7 @@
-# The job.workflow_* fields are documented by GitHub but not yet known to
-# actionlint 1.7.12. Remove this entry when actionlint supports them.
+# GitHub documents the job.workflow_* fields and the $/ prefix, but actionlint
+# 1.7.12 does not know them. Remove these entries when it does.
 paths:
-  .github/workflows/pr-checks.yml:
+  .github/workflows/{pr-checks,build,release}.yml:
     ignore:
-      - 'property "workflow_(repository|sha)" is not defined'
+      - 'property "workflow_(repository|ref|sha)" is not defined'
+      - 'reusable workflow call "\$/\.github/workflows/pr-checks\.yml"'

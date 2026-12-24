@@ -1,0 +1,132 @@
+# Reusable build. Repeats the pull request checks on main, builds the image with
+# the standard Dockerfile and pushes it to candidates/*. The release workflow
+# treats the result as untrusted.
+name: Build (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      language:
+        description: Name of a directory in builds/, such as python.
+        required: true
+        type: string
+      version:
+        description: Language version that the platform supports, such as "3.14".
+        required: true
+        type: string
+    secrets:
+      azure-tenant-id:
+        description: Entra tenant ID. Not confidential, but masked in logs.
+        required: true
+
+permissions: {}
+
+jobs:
+  authorize:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      registry: ${{ steps.authorize.outputs.registry }}
+      candidate: ${{ steps.authorize.outputs.candidate }}
+      client-id: ${{ steps.authorize.outputs.build-client-id }}
+    steps:
+      - name: Check out the platform
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: platform
+          persist-credentials: false
+      - name: Check the allow-list
+        id: authorize
+        run: platform/scripts/authorize-release.sh
+
+  # The pull request could have reported a false result, so its checks run again.
+  # This job cannot request an OIDC token and has no Azure access.
+  checks:
+    needs: authorize
+    permissions:
+      contents: read
+    uses: $/.github/workflows/pr-checks.yml
+    with:
+      language: ${{ inputs.language }}
+      version: ${{ inputs.version }}
+
+  # The build runs code from the application and its dependencies. It has no
+  # Azure access either and hands over a file.
+  build:
+    needs: [authorize, checks]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.save.outputs.sha256 }}
+    steps:
+      - name: Check out the application
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+          persist-credentials: false
+      - name: Check out the platform
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: platform
+          persist-credentials: false
+      - name: Build the image with the standard Dockerfile
+        env:
+          LANGUAGE: ${{ inputs.language }}
+        run: platform/scripts/build-image.sh "$LANGUAGE" app candidate:build
+      - name: Save the image
+        id: save
+        run: |
+          docker save --output image.tar candidate:build
+          echo "sha256=$(sha256sum image.tar | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candidate-image
+          path: image.tar
+          retention-days: 1
+
+  # The only job with the build identity. It runs no application code.
+  push:
+    needs: [authorize, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the platform
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: platform
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: candidate-image
+      - name: Check that the file is the one that was built
+        env:
+          EXPECTED: ${{ needs.build.outputs.sha256 }}
+        run: echo "$EXPECTED  image.tar" | sha256sum --check
+      - name: Sign in to Azure as the build identity
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ needs.authorize.outputs.client-id }}
+          tenant-id: ${{ secrets.azure-tenant-id }}
+          allow-no-subscriptions: true
+      - name: Push the candidate
+        env:
+          REGISTRY: ${{ needs.authorize.outputs.registry }}
+          CANDIDATE: ${{ needs.authorize.outputs.candidate }}
+        run: |
+          platform/scripts/acr-login.sh "$REGISTRY"
+          docker load --input image.tar
+          docker tag candidate:build "$CANDIDATE:$GITHUB_SHA"
+          docker push "$CANDIDATE:$GITHUB_SHA"

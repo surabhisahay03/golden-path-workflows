@@ -1,0 +1,9 @@
+{
+  "registry": "acrgitopsoxpeod.azurecr.io",
+  "signing_key": "azurekms://kv-gitops-oxpeod.vault.azure.net/cosign",
+  "build_client_id": "2f03224b-bbff-47e0-89b7-1cb7b0840a95",
+  "release_client_id": "d62cc9e7-cc5a-41f3-9030-83f3a4fbcf15",
+  "allowed_repositories": {
+    "1510603886": "surabhisahay03/fastapi-demo"
+  }
+}
