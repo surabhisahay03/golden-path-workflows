@@ -1,0 +1,9 @@
+# Accepted vulnerabilities. Changes here need review by the owners in CODEOWNERS.
+# Every entry needs a reason (statement) and an end date (expired_at). After that
+# date Trivy reports the vulnerability again. Example:
+#
+#   - id: CVE-2026-00000
+#     purls: ["pkg:pypi/example@1.2.3"]
+#     statement: The affected function is not used. Tracked in issue 12.
+#     expired_at: 2027-01-31
+vulnerabilities: []

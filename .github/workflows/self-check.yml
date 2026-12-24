@@ -1,0 +1,83 @@
+# Checks for this repository. The starter template goes through the same scripts
+# that application pull requests use.
+name: Self-check
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: self-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the linters
+        run: |
+          for tool in hadolint actionlint zizmor; do scripts/install-tool.sh "$tool"; done
+      - name: Hadolint
+        run: hadolint builds/*/Dockerfile
+      - name: ShellCheck
+        run: shellcheck scripts/*.sh
+      - name: actionlint
+        run: actionlint
+      - name: zizmor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: zizmor --persona regular .github
+      - name: Check the scan exceptions and build definitions
+        run: |
+          scripts/check-exceptions.sh
+          scripts/check-builds.sh
+
+  template:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Trivy
+        run: scripts/install-tool.sh trivy
+      - name: Run the make contract
+        run: |
+          scripts/validate-language.sh python 3.14
+          scripts/build-toolchain.sh python
+          for target in format-check lint test; do
+            scripts/run-make-target.sh templates/python "$target"
+          done
+          python3 -I scripts/check-coverage.py templates/python/coverage.xml 80
+      - name: Build and scan the image
+        run: |
+          scripts/build-image.sh python templates/python trial:template
+          scripts/scan.sh image trial:template
+      - name: Start the image as Kubernetes will run it
+        run: scripts/smoke-test.sh trial:template
+      - name: Prove that bad input is rejected
+        run: scripts/test-rejections.sh
+
+  gate:
+    if: always()
+    needs: [lint, template]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every job to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: echo "$RESULTS" | jq -e 'all(.[]; .result == "success")'

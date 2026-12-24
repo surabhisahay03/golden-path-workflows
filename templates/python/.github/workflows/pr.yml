@@ -1,0 +1,19 @@
+name: PR checks
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    uses: surabhisahay03/golden-path-workflows/.github/workflows/pr-checks.yml@v1
+    with:
+      language: python
+      version: "3.14"

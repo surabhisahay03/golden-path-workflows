@@ -1,0 +1,6 @@
+# BuildKit uses this file and ignores any .dockerignore in the application.
+*
+!app
+!pyproject.toml
+!uv.lock
+**/__pycache__
