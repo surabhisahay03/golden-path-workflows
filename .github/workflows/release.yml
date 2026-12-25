@@ -25,7 +25,7 @@ jobs:
       id-token: write
     env:
       # cosign uses the Azure CLI session and no other credential source.
-      AZURE_AUTH_METHOD: cli
+      AZURE_TOKEN_CREDENTIALS: AzureCLICredential
     steps:
       - name: Check out the platform
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
