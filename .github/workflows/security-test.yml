@@ -1,0 +1,32 @@
+# SECURITY TEST. Shows what the rescan identity cannot do. Removed after the test.
+name: Security test - rescan identity
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  rescan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # This identity can only read releases/*. Azure accepts it from main only.
+      - name: Sign in to Azure as the rescan identity
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: 941daf09-a4cb-4474-a606-7454a41cfda3
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Sign in to the registry
+        run: scripts/acr-login.sh "$(jq -r .registry config/release.json)"
+      - name: Try to go beyond reading releases
+        env:
+          CANDIDATE_TAG: 4e1f59adccabbc053ccd4716b544dcfb8e000cdc
+        run: scripts/security-test-access.sh
