@@ -25,9 +25,6 @@ jobs:
       contents: read
       id-token: write
     outputs:
-      registry: ${{ steps.authorize.outputs.registry }}
-      release-client-id: ${{ steps.authorize.outputs.release-client-id }}
-      signing-key: ${{ steps.authorize.outputs.signing-key }}
       candidate: ${{ steps.image.outputs.candidate }}
       release: ${{ steps.image.outputs.release }}
       sha256: ${{ steps.save.outputs.sha256 }}
@@ -147,6 +144,11 @@ jobs:
           ref: ${{ job.workflow_sha }}
           path: platform
           persist-credentials: false
+      # Repeated here, because GitHub removes the client ID from the outputs of a
+      # job that signs in with it.
+      - name: Check the allow-list
+        id: authorize
+        run: platform/scripts/authorize-release.sh
       - name: Install the tools
         run: |
           platform/scripts/install-tool.sh crane
@@ -167,12 +169,12 @@ jobs:
       - name: Sign in to Azure as the release identity
         uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
         with:
-          client-id: ${{ needs.fetch.outputs.release-client-id }}
+          client-id: ${{ steps.authorize.outputs.release-client-id }}
           tenant-id: ${{ secrets.azure-tenant-id }}
           allow-no-subscriptions: true
       - name: Sign in to the registry
         env:
-          REGISTRY: ${{ needs.fetch.outputs.registry }}
+          REGISTRY: ${{ steps.authorize.outputs.registry }}
         run: platform/scripts/acr-login.sh "$REGISTRY"
       - name: Copy the image to releases by digest, without a tag
         env:
@@ -182,7 +184,7 @@ jobs:
       - name: Sign the digest and attach the attestations
         env:
           IMAGE: ${{ needs.fetch.outputs.release }}
-          KEY: ${{ needs.fetch.outputs.signing-key }}
+          KEY: ${{ steps.authorize.outputs.signing-key }}
         run: platform/scripts/sign-and-attest.sh "$IMAGE" "$KEY" sbom.json provenance.json
       - name: Verify the signature and attestations
         env:
