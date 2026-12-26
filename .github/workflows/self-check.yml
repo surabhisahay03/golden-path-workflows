@@ -70,7 +70,9 @@ jobs:
       - name: Start the image as Kubernetes will run it
         run: scripts/smoke-test.sh trial:template
       - name: Prove that bad input is rejected
-        run: scripts/test-rejections.sh
+        run: |
+          scripts/test-rejections.sh
+          scripts/test-fetch-candidate.sh
 
   gate:
     if: always()

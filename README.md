@@ -46,6 +46,9 @@ signature, a CycloneDX SBOM and SLSA provenance. To check one:
 scripts/verify-release.sh IMAGE@DIGEST BUILDER_ID OWNER/REPOSITORY COMMIT
 ```
 
+A candidate must be a single image. The release refuses a multi-platform index,
+because the scan would check only one of its images.
+
 The release passes the image to its scan job as an artifact that is kept for one
 day. Everyone who can read the calling repository can download it.
 
