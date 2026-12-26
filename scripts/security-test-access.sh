@@ -4,7 +4,9 @@
 set -euo pipefail
 registry="acrgitopsoxpeod.azurecr.io"
 status=0
-refresh="$(jq -r --arg r "$registry" '.auths[$r].auth' ~/.docker/config.json | base64 -d | cut -d: -f2-)"
+# Docker keeps this kind of login in "identitytoken", not in the password field.
+refresh="$(jq -r --arg r "$registry" '.auths[$r].identitytoken // ""' ~/.docker/config.json)"
+[[ -n "$refresh" ]] || { echo "RESULT invalid test: fields: $(jq -c --arg r "$registry" '.auths[$r] | keys' ~/.docker/config.json)"; exit 1; }
 echo "::add-mask::$refresh"
 
 # request NAME EXPECTED METHOD REPOSITORY ACTIONS PATH
