@@ -80,6 +80,14 @@ Exceptions are listed in
 needs a reason and an end date. Trivy settings in application repositories have
 no effect.
 
+Every Monday, `rescan.yml` scans the images that run in `dev` again with a current
+database. A failed run means that an image has a critical vulnerability with a fix,
+or that it could not be scanned. To start it by hand:
+
+```bash
+gh workflow run rescan.yml
+```
+
 ## Adding a language
 
 1. Add `builds/LANGUAGE/Dockerfile` and `Dockerfile.dockerignore`. The first

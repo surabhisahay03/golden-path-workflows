@@ -73,6 +73,7 @@ jobs:
         run: |
           scripts/test-rejections.sh
           scripts/test-fetch-candidate.sh
+          scripts/test-rescan.sh
 
   gate:
     if: always()
