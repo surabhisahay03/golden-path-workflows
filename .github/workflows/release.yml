@@ -25,9 +25,9 @@ jobs:
       contents: read
       id-token: write
     outputs:
-      candidate: ${{ steps.image.outputs.candidate }}
-      release: ${{ steps.image.outputs.release }}
-      sha256: ${{ steps.save.outputs.sha256 }}
+      candidate: ${{ steps.authorize.outputs.candidate }}@${{ steps.image.outputs.digest }}
+      release: ${{ steps.authorize.outputs.release }}@${{ steps.image.outputs.digest }}
+      sha256: ${{ steps.image.outputs.sha256 }}
     steps:
       - name: Check out the platform
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,27 +52,12 @@ jobs:
           REGISTRY: ${{ steps.authorize.outputs.registry }}
         run: platform/scripts/acr-login.sh "$REGISTRY"
 
-      # The tag is read once. Every later step and job uses this digest, so a
-      # candidate that is replaced during the release has no effect.
-      - name: Resolve the candidate to a digest
+      - name: Fetch the candidate
         id: image
         env:
           CANDIDATE: ${{ steps.authorize.outputs.candidate }}
-          RELEASE: ${{ steps.authorize.outputs.release }}
         run: |
-          digest="$(crane digest "$CANDIDATE:$GITHUB_SHA")"
-          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::No valid digest."; exit 1; }
-          {
-            echo "candidate=$CANDIDATE@$digest"
-            echo "release=$RELEASE@$digest"
-          } >> "$GITHUB_OUTPUT"
-          echo "Digest: $digest"
-      - name: Save the image
-        id: save
-        env:
-          IMAGE: ${{ steps.image.outputs.candidate }}
-        run: |
-          crane pull "$IMAGE" image.tar
+          platform/scripts/fetch-candidate.sh "$CANDIDATE" "$GITHUB_SHA" image.tar
           echo "sha256=$(sha256sum image.tar | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       # Everyone who can read the calling repository can download this file.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
