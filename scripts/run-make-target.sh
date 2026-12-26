@@ -19,12 +19,14 @@ if [[ ! -f "$app/Makefile" ]]; then
   exit 1
 fi
 
-# make treats a missing target as done when a file has the same name, so the
-# rule itself is looked up in make's database. With -q, make exits with 1 when
-# a target is out of date, which is not an error here.
-if ! { in_container make -rRpq 2>/dev/null || true; } |
-  awk '/^# Not a target/ {getline; next} {print}' |
-  grep "^$target:" > /dev/null; then
+# make treats a missing target as done when a file has the same name. This looks
+# for the rule itself in the list that "make --print-data-base" writes. In that
+# list, a file without a rule follows the line "# Not a target", so awk skips it.
+# With --question, make runs nothing. It exits with 1 when a target is out of
+# date, which is not an error here.
+rules="$({ in_container make --no-builtin-rules --print-data-base --question 2> /dev/null || true; } |
+  awk '/^# Not a target/ {getline; next} {print}')"
+if ! grep -q "^$target:" <<< "$rules"; then
   echo "::error::The Makefile has no '$target' target. Required: format-check, lint, test."
   exit 1
 fi

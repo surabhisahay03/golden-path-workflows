@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Proves that the contract rejects bad input. Needs the toolchain image.
+# Proves that the contract rejects bad input. Needs the toolchain image, Trivy
+# and crane.
 set -euo pipefail
 scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 work="$(mktemp -d)"
@@ -9,7 +10,10 @@ trap 'rm -rf "${work:?}"' EXIT
 expect_rejected() {
   local name="$1" message="$2" output
   shift 2
-  if output="$("$@" 2>&1)"; then echo "::error::Accepted: $name"; exit 1; fi
+  if output="$("$@" 2>&1)"; then
+    echo "::error::Accepted: $name"
+    exit 1
+  fi
   grep -qF "$message" <<< "$output" || {
     echo "::error::Wrong reason for: $name"
     echo "$output"
@@ -40,6 +44,11 @@ echo '<coverage/>' > "$work/coverage.xml"
 expect_rejected "empty report" "no measured lines" coverage
 echo '<coverage><line hits="1"/><line hits="0"/></coverage>' > "$work/coverage.xml"
 expect_rejected "low coverage" "50.0%" coverage
+
+# An old public image with critical vulnerabilities that have a fix. It takes the
+# same path as a candidate in release.yml.
+crane pull alpine:3.14.0@sha256:1775bebec23e1f3ce486989bfc9ff3c4e951690df84aa9f926497d82f2ffca9d "$work/image.tar"
+expect_rejected "vulnerable image" "CVE-2021-36159" "$scripts/scan.sh" archive "$work/image.tar"
 
 # authorize REPOSITORY ID REF EVENT
 authorize() {

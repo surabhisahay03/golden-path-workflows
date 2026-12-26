@@ -36,7 +36,7 @@ A push to `main` runs two more reusable workflows. See
 | Workflow | Azure identity | What it does |
 |---|---|---|
 | `build.yml` | Writes `candidates/*` | Checks the allow-list, repeats all pull request checks, builds and pushes |
-| `release.yml` | Reads `candidates/*`, writes `releases/*`, signs | Scans, copies by digest, signs, attests, verifies, then moves the `main` tag |
+| `release.yml` | Reads `candidates/*`, writes `releases/*`, signs | Scans without Azure access, copies by digest, signs, attests, verifies, then moves the `main` tag |
 
 Only repositories in [config/release.json](config/release.json) can release. The
 image name and commit come from GitHub, never from the caller. Each release has a
@@ -45,6 +45,9 @@ signature, a CycloneDX SBOM and SLSA provenance. To check one:
 ```bash
 scripts/verify-release.sh IMAGE@DIGEST BUILDER_ID OWNER/REPOSITORY COMMIT
 ```
+
+The release passes the image to its scan job as an artifact that is kept for one
+day. Everyone who can read the calling repository can download it.
 
 The `main` tag marks the newest verified release. Deployments must use its digest.
 
