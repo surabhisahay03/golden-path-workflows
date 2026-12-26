@@ -1,10 +1,13 @@
 # golden-path-workflows
 
-Reusable GitHub Actions workflows and standard image builds. Application
-repositories contain code, a Makefile and a short caller workflow. This
-repository contains all check, scan and build logic.
+Reusable GitHub Actions workflows and standard image builds. Application repositories
+contain code, a Makefile and two short caller workflows. All check, scan, build and release
+logic is here.
 
-## Pull request checks
+## Use it in an application
+
+Copy [templates/python](templates/python). Its caller workflows name the language and
+version:
 
 ```yaml
 jobs:
@@ -15,89 +18,64 @@ jobs:
       version: "3.14"
 ```
 
+Require one check in the branch rules: `checks / gate`.
+
 | Job | What it does |
 |---|---|
 | `validate` | Rejects a language or version that is not supported |
-| `make-targets` | Runs `format-check`, `lint` and `test`, then requires 80% line coverage |
+| `make-targets` | Runs the make targets and requires 80% line coverage |
 | `dependencies` | Creates an SBOM from the lock file and scans it |
-| `image` | Builds the image with the standard Dockerfile and scans it. Nothing is pushed. |
+| `image` | Builds the image with the standard Dockerfile and scans it |
 | `gate` | Succeeds only if every other job succeeded |
 
-Require one check in branch rules: `checks / gate`.
+## What your application needs
 
-The make targets run in a container that receives the application files only. It
-has no token, no secrets and no runner environment variables.
+- A `Makefile` with `format-check`, `lint` and `test`. They run in a container without a
+  token or secrets.
+- `make test` writes a Cobertura report to `coverage.xml`.
+- No Dockerfile. One in the repository is ignored.
+- For Python: `pyproject.toml`, `uv.lock`, and `app/main.py` with an ASGI application named
+  `app`.
 
-## Build and release
+The container listens on port 8080 as user 10001, with a read-only root file system.
 
-A push to `main` runs two more reusable workflows. See
-[templates/python](templates/python/.github/workflows/release.yml) for the caller.
+## Release and weekly rescan
 
-| Workflow | Azure identity | What it does |
+A push to `main` starts two workflows. Only repositories in
+[config/release.json](config/release.json) can release.
+
+| Workflow | Azure access | What it does |
 |---|---|---|
-| `build.yml` | Writes `candidates/*` | Checks the allow-list, repeats all pull request checks, builds and pushes |
-| `release.yml` | Reads `candidates/*`, writes `releases/*`, signs | Scans without Azure access, copies by digest, signs, attests, verifies, then moves the `main` tag |
+| `build.yml` | Writes `candidates/*` | Repeats all pull request checks, builds and pushes |
+| `release.yml` | Reads `candidates/*`, writes `releases/*`, signs | Scans, copies by digest, signs, attests, verifies, then moves the `main` tag |
+| `rescan.yml` | Reads `releases/*` | Every Monday, scans the images that run in `dev` again |
 
-Only repositories in [config/release.json](config/release.json) can release. The
-image name and commit come from GitHub, never from the caller. Each release has a
-signature, a CycloneDX SBOM and SLSA provenance. To check one:
+- The image name and commit come from GitHub, never from the caller.
+- Each release has a signature, an SBOM and SLSA provenance. Deploy it by digest.
+- A candidate must be a single image, because the scan checks only one platform.
+- The release keeps the image as an artifact for one day. Everyone who can read the
+  application repository can download it.
+- A failed rescan means that an image is vulnerable or could not be scanned.
 
 ```bash
 scripts/verify-release.sh IMAGE@DIGEST BUILDER_ID OWNER/REPOSITORY COMMIT
-```
-
-A candidate must be a single image. The release refuses a multi-platform index,
-because the scan would check only one of its images.
-
-The release passes the image to its scan job as an artifact that is kept for one
-day. Everyone who can read the calling repository can download it.
-
-The `main` tag marks the newest verified release. Deployments must use its digest.
-
-## Application contract
-
-- `Makefile` with the targets `format-check`, `lint` and `test`
-- `make test` writes a Cobertura report to `coverage.xml`
-- No Dockerfile. One in the repository is ignored.
-
-Python applications also need:
-
-| Path | Content |
-|---|---|
-| `pyproject.toml`, `uv.lock` | Dependencies, locked with uv |
-| `app/main.py` | ASGI application named `app` |
-
-The container listens on port 8080 as user 10001 and supports a read-only root
-file system. Start from [templates/python](templates/python).
-
-## Vulnerability scans
-
-Trivy is the only scanner. High and critical vulnerabilities are reported. A
-critical vulnerability that has a fix blocks the pull request.
-
-Exceptions are listed in
-[trivy/exceptions.trivyignore.yaml](trivy/exceptions.trivyignore.yaml). Each one
-needs a reason and an end date. Trivy settings in application repositories have
-no effect.
-
-Every Monday, `rescan.yml` scans the images that run in `dev` again with a current
-database. A failed run means that an image has a critical vulnerability with a fix,
-or that it could not be scanned. To start it by hand:
-
-```bash
 gh workflow run rescan.yml
 ```
 
-## Adding a language
+## Exceptions
 
-1. Add `builds/LANGUAGE/Dockerfile` and `Dockerfile.dockerignore`. The first
-   line is `# golden-path-version: VERSION`. A `toolchain` stage contains make
-   and the language tools. The last stage is named `runtime`.
-2. Add `templates/LANGUAGE` with a Makefile and the caller workflow.
+Trivy reports high and critical vulnerabilities. A critical one with a fix blocks. An
+exception in [trivy/exceptions.trivyignore.yaml](trivy/exceptions.trivyignore.yaml) needs a
+reason and an end date. Trivy settings in application repositories have no effect.
 
-The workflow does not change.
+## Add a language
+
+1. Add `builds/LANGUAGE/Dockerfile` and `Dockerfile.dockerignore`. The first line is
+   `# golden-path-version: VERSION`. The stage `toolchain` contains make and the language
+   tools. The last stage is named `runtime`.
+2. Add `templates/LANGUAGE` with a Makefile and the caller workflows.
 
 ## Versions
 
-Callers use the `v1` tag. It moves to a new commit for compatible changes. Only
-repository administrators can move it. An incompatible change gets a `v2` tag.
+Callers use the tag `v1`. Only administrators can move it, and only for compatible changes.
+An incompatible change gets a new tag.
