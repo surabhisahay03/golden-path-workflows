@@ -1,0 +1,44 @@
+# Scans the images that run in dev again, because new vulnerabilities are found
+# after a release. A failed run means that an image is vulnerable or that it could
+# not be scanned. It never starts from a pull request.
+name: Weekly rescan
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  rescan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Argo CD deploys the digests on this branch.
+      - name: Check out the desired state of the cluster
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/golden-path-gitops
+          ref: main
+          path: gitops
+          persist-credentials: false
+      - name: Install Trivy
+        run: scripts/install-tool.sh trivy
+      # This identity can only read releases/*. Azure accepts it from main only.
+      - name: Sign in to Azure as the rescan identity
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: 941daf09-a4cb-4474-a606-7454a41cfda3
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Sign in to the registry
+        run: scripts/acr-login.sh "$(jq -r .registry config/release.json)"
+      - name: Scan the images that run in dev
+        run: scripts/rescan.sh gitops/envs/dev
