@@ -96,7 +96,7 @@ jobs:
       - name: Install Trivy
         run: platform/scripts/install-tool.sh trivy
       - name: Create the dependency SBOM
-        run: platform/scripts/scan.sh create-sbom app sbom.cdx.json
+        run: platform/scripts/create-dependency-sbom.sh app sbom.cdx.json
       - name: Scan the dependency SBOM
         run: platform/scripts/scan.sh sbom sbom.cdx.json
       - name: Keep the SBOM

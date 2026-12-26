@@ -51,8 +51,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install Trivy
-        run: scripts/install-tool.sh trivy
+      - name: Install the tools
+        run: |
+          scripts/install-tool.sh trivy
+          scripts/install-tool.sh crane
       - name: Run the make contract
         run: |
           scripts/validate-language.sh python 3.14
