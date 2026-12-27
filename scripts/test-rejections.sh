@@ -65,3 +65,14 @@ expect_rejected "release from a branch" "only the main branch" authorize "$name"
 expect_rejected "release from a tag named main" "only the main branch" authorize "$name" "$id" refs/tags/main push
 expect_rejected "release by manual start" "only a push" authorize "$name" "$id" refs/heads/main workflow_dispatch
 expect_rejected "signing a tag" "digest is required" "$scripts/sign-and-attest.sh" example/app:main key sbom provenance
+
+# The name must fit the rule of golden-path-gitops, even if it is on the list.
+# These tests use a copy of the scripts with another list.
+config="$scripts/../config/release.json"
+mkdir -p "$work/platform/config"
+cp -R "$scripts" "$work/platform/scripts"
+scripts="$work/platform/scripts"
+for name in example/my.app example/my_app example/my--app; do
+  jq --arg name "$name" '.allowed_repositories = {"1": $name}' "$config" > "$work/platform/config/release.json"
+  expect_rejected "application name ${name#*/}" "not a valid application name" authorize "$name" 1 refs/heads/main push
+done
