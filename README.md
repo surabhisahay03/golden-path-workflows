@@ -78,5 +78,5 @@ reason and an end date. Trivy settings in application repositories have no effec
 
 ## Versions
 
-Callers use the tag `v1`. Only administrators can move it, and only for compatible changes.
-An incompatible change gets a new tag.
+Callers use the tag `v1`. It is locked, so nobody can move it. An administrator must change the
+tag rules first, and only for a compatible change. An incompatible change gets a new tag.
