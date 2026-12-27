@@ -30,6 +30,7 @@ Require one check in the branch rules: `checks / gate`.
 
 ## What your application needs
 
+- A repository name with lowercase letters, digits and single hyphens.
 - A `Makefile` with `format-check`, `lint` and `test`. They run in a container without a
   token or secrets.
 - `make test` writes a Cobertura report to `coverage.xml`.

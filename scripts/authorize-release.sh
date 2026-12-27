@@ -16,7 +16,8 @@ allowed="$(jq -r --arg id "$GITHUB_REPOSITORY_ID" '.allowed_repositories[$id] //
 [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]] || deny "the commit ID is not valid."
 
 image="${GITHUB_REPOSITORY#*/}"
-[[ "$image" =~ ^[a-z0-9]+([._-][a-z0-9]+)*$ ]] || deny "the repository name is not a valid image name."
+# charts/web-service and validate.yml in golden-path-gitops have the same rule.
+[[ "$image" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || deny "the repository name is not a valid application name."
 registry="$(jq -r .registry "$config")"
 {
   echo "registry=$registry"
